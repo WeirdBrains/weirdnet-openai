@@ -3,6 +3,15 @@
 Running log for [weirdnet-openai](https://github.com/WeirdBrains/weirdnet-openai), newest first. Shared rules: the collective `AGENTS.md` and this repo's [AGENTS.md](AGENTS.md).
 
 
+## 2026-11-29: release with the Rust weirdnet-release (helpers 0.5.0)
+
+- What changed: Releases now go through the Rust `weirdnet-release` from weirdnet-project-helpers 0.5.0. The crate source is vendored in `scripts/weirdnet-release/` with `weirdnet-vendor` and run with `scripts/weirdnet-release/run`. The Python `scripts/weirdnet_release.py` is gone, and `release.toml` pins `helpers = "0.5.0"`. Docs, comments and any CI now name the new command.
+- Commits: this change (see `git log`).
+- Checks: Before and after, run offline on the branch (no hooks, no crates.io): `validate` was identical (exit 0) and `--dry-run` was identical (exit 0) against the old Python script. `weirdnet-vendor --check` passes. `cargo metadata` shows the same workspace members, and Cargo.lock is untouched.
+- Not tested: CI on GitHub (not pushed yet), a real release.
+- Left: nothing for the release tool.
+- Next: push when Michael approves.
+
 ## 2026-11-27: released 0.2.5 (video parts, speech and transcriptions)
 
 What changed: the work in [`0315ff7`](https://github.com/WeirdBrains/weirdnet-openai/commit/0315ff7fd5948ac9ee54cabc963e2875f4099abb) (entry below), released with `scripts/weirdnet_release.py cut --patch --skip-crates`: release commit [`8843667`](https://github.com/WeirdBrains/weirdnet-openai/commit/88436677a58ef51df66578a51226c796da72f907) (CI green on Linux, macOS and Windows), tag [`v0.2.5`](https://github.com/WeirdBrains/weirdnet-openai/tree/v0.2.5), then `scripts/weirdnet_release.py crates --tag v0.2.5`: on [crates.io](https://crates.io/crates/weirdnet-openai/0.2.5), docs on [docs.rs](https://docs.rs/weirdnet-openai/0.2.5). The site is updated on [net.weirdbrains.com](https://net.weirdbrains.com/crates/openai).
