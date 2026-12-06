@@ -179,6 +179,7 @@ impl SpeakBackend for Speaker {
             Some(Voice::Preset { name }) => name.clone(),
             Some(Voice::Design { description }) => format!("design:{description}"),
             Some(Voice::Clone { audio, format, .. }) => format!("clone:{format}:{}", audio.len()),
+            Some(Voice::Stored { reference }) => format!("stored:{reference}"),
             Some(_) => "other".to_string(),
         };
         let text = match &request.input {
@@ -767,6 +768,17 @@ async fn speech_whole_with_the_real_format_and_rate() {
     assert_eq!(r.headers()["content-type"], "audio/pcm;rate=24000");
     assert_eq!(r.bytes().await.unwrap().as_ref(), b"ryan|Hi|pcm16|1000");
 
+    // A stored voice, by id or name: the node's backend gets `Voice::Stored` as written.
+    for reference in ["my-voice", "0a1b2c3d"] {
+        let r = speak(addr, json!({"model": "tts", "input": "Hi", "voice": {"stored": reference}})).await;
+        assert_eq!(r.status(), 200);
+        assert_eq!(r.bytes().await.unwrap().as_ref(), format!("stored:{reference}|Hi|wav|1000").as_bytes());
+    }
+    // With no model named, the router finds one that clones; streamed works too.
+    let r = speak(addr, json!({"input": "Hello there", "voice": {"stored": "my-voice"}, "stream_format": "audio"})).await;
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.bytes().await.unwrap().as_ref(), b"stored:my-voice|Hello there|wav|1000");
+
     // No voice: the model's default.
     let r = speak(addr, json!({"model": "tts", "input": "Hi"})).await;
     assert_eq!(r.bytes().await.unwrap().as_ref(), b"default|Hi|wav|1000");
@@ -840,11 +852,28 @@ async fn speech_refuses_unknown_voices_with_the_presets_and_never_remaps() {
         (json!({"model": "tts", "input": "  "}), "needs text to speak"),
         (json!({"model": "tts"}), "`input` (the text to speak) is required"),
         (json!({"model": "tts", "input": "Hi", "speed": 0}), "`speed` must be a positive number"),
+        (json!({"model": "tts", "input": "Hi", "voice": {"stored": 7}}), "must be the stored voice's id or name"),
+        (json!({"model": "tts", "input": "Hi", "voice": {"stored": ""}}), "needs the stored voice's id or name"),
+        (json!({"model": "tts", "input": "Hi", "voice": {"stored": "a", "id": "b"}}), "not both"),
+        (json!({"model": "tts", "input": "Hi", "voice": {"nope": "a"}}), "{\"stored\": id-or-name}"),
+        (json!({"model": "m", "input": "Hi", "voice": {"stored": "a"}}), "model `m` does not speak"),
     ] {
         let r = speak(addr, body.clone()).await;
         assert_eq!(r.status(), 400, "{body}");
         let m = error_message(r).await;
         assert!(m.contains(needle), "{body}: {m}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_malformed_voice_object_is_an_openai_style_400() {
+    let (addr, _) = start().await;
+    for voice in [json!({"stored": 5}), json!({"stored": ""}), json!({"stored": "a", "id": "b"}), json!({}), json!({"stored": ["a"]})] {
+        let r = speak(addr, json!({"model": "tts", "input": "Hi", "voice": voice})).await;
+        assert_eq!(r.status(), 400, "{voice}");
+        let v: Value = r.json().await.unwrap();
+        assert_eq!(v["error"]["type"], "invalid_request_error", "{voice}: {v}");
+        assert!(v["error"]["message"].as_str().is_some_and(|m| m.contains("voice")), "{voice}: {v}");
     }
 }
 

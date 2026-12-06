@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- `POST /v1/audio/speech` takes `voice: {"stored": "<id-or-name>"}` next to the preset name and `{"id": name}`: a voice the serving node holds, sent to the pool as `Voice::Stored` and routed like a cloned voice. A malformed `voice` object (`stored` not a string or empty, `stored` with `id` or another field, an object with neither) is a 400 in OpenAI's error shape; a plain string voice is unchanged. `request::speech` parses it.
+
+### Changed
+
+- Needs `weirdnet-agent` 0.5.14 (for `Voice::Stored`).
+
 ## [0.2.5] - 2026-11-27
 
 ### Added

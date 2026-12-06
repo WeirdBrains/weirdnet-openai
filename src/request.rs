@@ -321,11 +321,30 @@ pub fn embed(body: Value) -> Result<EmbedRequest, BadRequest> {
     Ok(req)
 }
 
+const VOICE_SHAPE: &str = "`voice` must be a preset name, {\"id\": name} or {\"stored\": id-or-name}";
+
+/// The `voice` of a speech body when it is an object: `{"id": name}` (a preset) or
+/// `{"stored": id-or-name}` (a voice the node holds). A stored voice takes no other key.
+fn named_voice(v: &Map<String, Value>) -> Result<Voice, BadRequest> {
+    match (v.get("stored"), v.get("id")) {
+        (None, Some(Value::String(id))) => Ok(Voice::preset(id.clone())),
+        (Some(Value::String(reference)), None) if v.len() == 1 => match reference.trim() {
+            "" => Err(bad("`voice.stored` needs the stored voice's id or name")),
+            r => Ok(Voice::stored(r)),
+        },
+        (Some(_), Some(_)) => Err(bad("`voice` takes {\"id\": name} or {\"stored\": id-or-name}, not both")),
+        (Some(Value::String(_)), None) => Err(bad("`voice` with `stored` takes no other field")),
+        (Some(_), None) => Err(bad("`voice.stored` must be the stored voice's id or name, a string")),
+        _ => Err(bad(VOICE_SHAPE)),
+    }
+}
+
 /// A `/v1/audio/speech` body (OpenAI's shape plus Weirdnet extensions under `weirdnet`): the
 /// request and whether to stream the audio as it comes (`stream_format: "audio"`).
 ///
 /// - `input` (the text), `model`, `voice` (a preset name, or `{"id": name}`; never mapped to another
-///   voice: a name the model lacks is refused by the catalog check with its presets),
+///   voice: a name the model lacks is refused by the catalog check with its presets; or
+///   `{"stored": id-or-name}`, a voice the serving node holds, spoken as a clone),
 ///   `instructions`, `response_format` (`wav`, `pcm`, `mp3`, `opus` or `flac`; absent: the model's
 ///   first format), `speed` (a multiple of the model's pace, sent as per mille).
 /// - `stream_format`: `"audio"` streams the bytes as the node sends them; `"sse"` is refused;
@@ -333,7 +352,8 @@ pub fn embed(body: Value) -> Result<EmbedRequest, BadRequest> {
 /// - `weirdnet`: `language`, `seed`, `sample_rate`, `design` (a voice description), `ref_audio` (a
 ///   `data:` URL only; remote URLs are never fetched) with `ref_text` and `consent` (a cloned voice),
 ///   `script` (`[{"speaker": 0, "text": "..."}]`, instead of `input`) and `raw` (`input` goes to the
-///   engine with no template). At most one of `voice`, `design` and `ref_audio`.
+///   engine with no template). At most one of `voice` (a preset or a stored voice), `design` and
+///   `ref_audio`.
 pub fn speech(body: Value) -> Result<(SpeakRequest, bool), BadRequest> {
     let o = object(body)?;
     let empty = Map::new();
@@ -364,14 +384,11 @@ pub fn speech(body: Value) -> Result<(SpeakRequest, bool), BadRequest> {
     let mut req = SpeakRequest::with_input(input);
     req.model = model(&o)?;
 
-    let preset = match o.get("voice") {
+    let named = match o.get("voice") {
         None | Some(Value::Null) => None,
-        Some(Value::String(v)) => Some(v.clone()),
-        Some(Value::Object(v)) => match v.get("id") {
-            Some(Value::String(id)) => Some(id.clone()),
-            _ => return Err(bad("`voice` must be a preset name or {\"id\": name}")),
-        },
-        Some(_) => return Err(bad("`voice` must be a preset name or {\"id\": name}")),
+        Some(Value::String(v)) => Some(Voice::preset(v.clone())),
+        Some(Value::Object(v)) => Some(named_voice(v)?),
+        Some(_) => return Err(bad(VOICE_SHAPE)),
     };
     let design = string_of(w, "weirdnet.design", "design")?;
     let ref_audio = string_of(w, "weirdnet.ref_audio", "ref_audio")?;
@@ -381,14 +398,14 @@ pub fn speech(body: Value) -> Result<(SpeakRequest, bool), BadRequest> {
         Some(Value::Bool(b)) => Some(*b),
         Some(_) => return Err(bad("`weirdnet.consent` must be true or false")),
     };
-    if [preset.is_some(), design.is_some(), ref_audio.is_some()].iter().filter(|b| **b).count() > 1 {
-        return Err(bad("choose one voice: `voice` (a preset), `weirdnet.design` or `weirdnet.ref_audio`"));
+    if [named.is_some(), design.is_some(), ref_audio.is_some()].iter().filter(|b| **b).count() > 1 {
+        return Err(bad("choose one voice: `voice` (a preset or a stored voice), `weirdnet.design` or `weirdnet.ref_audio`"));
     }
     if ref_audio.is_none() && (ref_text.is_some() || consent.is_some()) {
         return Err(bad("`weirdnet.ref_text` and `weirdnet.consent` go with `weirdnet.ref_audio` (a voice to clone)"));
     }
-    req.voice = match (preset, design, ref_audio) {
-        (Some(name), _, _) => Some(Voice::preset(name)),
+    req.voice = match (named, design, ref_audio) {
+        (Some(voice), _, _) => Some(voice),
         (_, Some(description), _) => Some(Voice::design(description)),
         (_, _, Some(url)) => {
             let (mime, audio) = data_url(&url, "weirdnet.ref_audio")?;
@@ -618,6 +635,15 @@ mod media_tests {
         let (r, _) =
             speech(json!({"input": "Hi", "weirdnet": {"ref_audio": "data:audio/mpeg;base64,SUQz", "ref_text": "it says", "consent": true}})).unwrap();
         assert_eq!(r.voice, Some(Voice::clone_from(b"ID3".to_vec(), "mp3", Some("it says".into()), true)));
+        // A voice by `{"id": name}` is the preset; `{"stored": id-or-name}` is the node's stored voice.
+        let (r, _) = speech(json!({"input": "Hi", "voice": {"id": "ryan"}})).unwrap();
+        assert_eq!(r.voice, Some(Voice::preset("ryan")));
+        let (r, _) = speech(json!({"input": "Hi", "voice": {"stored": "my-voice"}})).unwrap();
+        assert_eq!(r.voice, Some(Voice::stored("my-voice")));
+        let (r, _) = speech(json!({"input": "Hi", "voice": {"stored": " 0a1b "}})).unwrap();
+        assert_eq!(r.voice, Some(Voice::stored("0a1b")));
+        let (r, _) = speech(json!({"input": "Hi", "voice": null})).unwrap();
+        assert_eq!(r.voice, None);
         let (r, _) = speech(json!({"input": "Hi", "weirdnet": {"design": "a calm narrator"}})).unwrap();
         assert_eq!(r.voice, Some(Voice::design("a calm narrator")));
 
@@ -625,6 +651,20 @@ mod media_tests {
             (json!({"input": "Hi", "weirdnet": {"script": []}, "model": "x"}), "not both"),
             (json!({"input": 3}), "`input` must be a string"),
             (json!({"input": "Hi", "voice": 3}), "preset name"),
+            (json!({"input": "Hi", "voice": {}}), "{\"stored\": id-or-name}"),
+            (json!({"input": "Hi", "voice": {"id": 3}}), "preset name"),
+            (json!({"input": "Hi", "voice": {"name": "x"}}), "preset name"),
+            (json!({"input": "Hi", "voice": {"stored": 3}}), "must be the stored voice's id or name"),
+            (json!({"input": "Hi", "voice": {"stored": {"id": "x"}}}), "must be the stored voice's id or name"),
+            (json!({"input": "Hi", "voice": {"stored": ""}}), "needs the stored voice's id or name"),
+            (json!({"input": "Hi", "voice": {"stored": "  "}}), "needs the stored voice's id or name"),
+            (json!({"input": "Hi", "voice": {"stored": "x", "id": "y"}}), "not both"),
+            (json!({"input": "Hi", "voice": {"stored": "x", "extra": 1}}), "takes no other field"),
+            (json!({"input": "Hi", "voice": {"stored": "x"}, "weirdnet": {"design": "calm"}}), "choose one voice"),
+            (
+                json!({"input": "Hi", "voice": {"stored": "x"}, "weirdnet": {"ref_audio": "data:audio/wav;base64,UklG", "consent": true}}),
+                "choose one voice",
+            ),
             (json!({"input": "Hi", "speed": -1}), "positive"),
             (json!({"input": "Hi", "stream_format": "chunks"}), "\"audio\""),
             (json!({"input": "Hi", "weirdnet": "x"}), "`weirdnet` must be an object"),

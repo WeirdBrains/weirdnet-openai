@@ -35,7 +35,9 @@
 //!
 //! `POST /v1/audio/speech` speaks text over infer/2 `Speak` ([`request::speech`] lists the body):
 //! the request is checked against the catalog first, so a voice the model lacks (OpenAI's `alloy`,
-//! say) is a 400 that lists the model's presets, never mapped to another voice. The answer's
+//! say) is a 400 that lists the model's presets, never mapped to another voice. `voice` may also be
+//! `{"stored": id-or-name}`, a voice the serving node holds (`Voice::Stored`, `weirdnet-agent`
+//! 0.5.14), routed as a cloned voice. The answer's
 //! `Content-Type` is the real format (`audio/pcm;rate=24000` for raw PCM), with
 //! `x-audio-sample-rate` when the node knows it; `stream_format: "audio"` streams the bytes as they
 //! come. `POST /v1/audio/transcriptions` (multipart: `file`, `model`, `language`, `prompt`,

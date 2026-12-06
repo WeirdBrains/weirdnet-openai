@@ -59,8 +59,8 @@ frames as images).
 
 ## Speech
 
-`POST /v1/audio/speech` takes OpenAI's body: `input`, `model`, `voice` (a preset name or
-`{"id": name}`), `instructions`, `response_format` (`wav`, `pcm`, `mp3`, `opus`, `flac`; absent:
+`POST /v1/audio/speech` takes OpenAI's body: `input`, `model`, `voice` (a preset name, `{"id": name}`,
+or `{"stored": id-or-name}` for a voice the serving node holds, spoken as a clone), `instructions`, `response_format` (`wav`, `pcm`, `mp3`, `opus`, `flac`; absent:
 the model's first format, `wav` for the usual speech models, not OpenAI's `mp3`), `speed` (a
 multiple of the model's pace) and `stream_format: "audio"` (raw bytes as they come; `"sse"` is
 refused). Weirdnet extensions go under `weirdnet`: `language`, `seed`, `sample_rate`, `design` (a
@@ -75,6 +75,11 @@ the model lacks is a 400 that names the model and what it has, such as "model `t
 preset voice `alloy` (presets: vivian, ryan)". Fields the model ignored (such as a reference transcript) are
 named in `x-weirdnet-ignored`. A streamed answer that fails after audio has left ends the body
 early; it is never spliced with another node's take.
+
+A stored voice goes to the pool as `Voice::Stored` and is routed like a cloned voice, so the model
+must clone; the node looks the voice up and refuses a name it does not hold. `{"stored": ...}` takes
+no other field and cannot be combined with `weirdnet.design` or `weirdnet.ref_audio`; a malformed
+`voice` object is a 400 in OpenAI's error shape (`invalid_request_error`).
 
 ## Transcription
 
