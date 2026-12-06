@@ -3,15 +3,17 @@
 Running log for [weirdnet-openai](https://github.com/WeirdBrains/weirdnet-openai), newest first. Shared rules: the collective `AGENTS.md` and this repo's [AGENTS.md](AGENTS.md).
 
 
-## 2026-12-06: stored voices on /v1/audio/speech (for the 0.2.6 release)
+## 2026-12-06: released 0.2.6 (stored voices on /v1/audio/speech)
 
-What changed: `POST /v1/audio/speech` takes `voice: {"stored": "<id-or-name>"}` next to the preset name and `{"id": name}` ([`0d1496b`](https://github.com/WeirdBrains/weirdnet-openai/commit/0d1496b273e2ea0eafa01f7da1d06964a6c98743)). It becomes `Voice::Stored` ([weirdnet-agent 0.5.14](https://crates.io/crates/weirdnet-agent/0.5.14)) and is routed like a cloned voice. A malformed `voice` object (`stored` not a string or empty, `stored` with `id` or another field, an object with neither) is a 400 in OpenAI's error shape; a plain string voice is unchanged. The `weirdnet-agent` requirement is now 0.5.14.
+What changed: `POST /v1/audio/speech` takes `voice: {"stored": "<id-or-name>"}` next to the preset name and `{"id": name}` ([`0d1496b`](https://github.com/WeirdBrains/weirdnet-openai/commit/0d1496b273e2ea0eafa01f7da1d06964a6c98743), main CI [47662966940](https://github.com/WeirdBrains/weirdnet-openai/actions/runs/47662966940) green). It becomes `Voice::Stored` ([weirdnet-agent 0.5.14](https://crates.io/crates/weirdnet-agent/0.5.14)) and is routed like a cloned voice. A malformed `voice` object (`stored` not a string or empty, `stored` with `id` or another field, an object with neither) is a 400 in OpenAI's error shape; a plain string voice is unchanged. The `weirdnet-agent` requirement is now 0.5.14. Release commit [`a6cd8cb`](https://github.com/WeirdBrains/weirdnet-openai/commit/a6cd8cbd085249c152186f8ea454b878e60351fd), tag [`v0.2.6`](https://github.com/WeirdBrains/weirdnet-openai/tree/v0.2.6), on [crates.io](https://crates.io/crates/weirdnet-openai/0.2.6), docs on [docs.rs](https://docs.rs/weirdnet-openai/0.2.6), cut with `scripts/weirdnet_release.py cut --patch`.
 
-Checks run: fmt, clippy `-D warnings` (all targets, all features), `cargo test --all-features` (unit tests for the parser including every malformed shape; bridge tests for stored voices by id and by name, with and without a model, streamed, and the 400s), `cargo doc -D warnings`, `cargo semver-checks --all-features` (no semver update required; no public API changed).
+Release basis: additive patch (no public API changed; `cargo semver-checks --all-features` against 0.2.5: 202 checks pass, no semver update required). Publishing needs no confirmation (m3talsmith: "Don't ask about publishing").
+
+Checks run: fmt, clippy `-D warnings` (all targets, all features), `cargo test --all-features` (unit tests for the parser including every malformed shape; bridge tests for stored voices by id and by name, with and without a model, streamed, and the 400s), `cargo doc -D warnings`, `cargo semver-checks`, the release script's checks and `cargo publish` verification.
 
 Not tested: a live node resolving a stored voice (the bridge test backend echoes the reference).
 
-What's left and next: CI, then release 0.2.6 and tell Ymir.
+What's left and next: Ymir adopts weirdnet-agent 0.5.14 and weirdnet-openai 0.2.6.
 
 ## 2026-11-27: released 0.2.5 (video parts, speech and transcriptions)
 
