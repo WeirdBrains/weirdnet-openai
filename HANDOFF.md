@@ -3,6 +3,16 @@
 Running log for [weirdnet-openai](https://github.com/WeirdBrains/weirdnet-openai), newest first. Shared rules: the collective `AGENTS.md` and this repo's [AGENTS.md](AGENTS.md).
 
 
+## 2026-12-06: stored voices on /v1/audio/speech (for the 0.2.6 release)
+
+What changed: `POST /v1/audio/speech` takes `voice: {"stored": "<id-or-name>"}` next to the preset name and `{"id": name}` ([`0d1496b`](https://github.com/WeirdBrains/weirdnet-openai/commit/0d1496b273e2ea0eafa01f7da1d06964a6c98743)). It becomes `Voice::Stored` ([weirdnet-agent 0.5.14](https://crates.io/crates/weirdnet-agent/0.5.14)) and is routed like a cloned voice. A malformed `voice` object (`stored` not a string or empty, `stored` with `id` or another field, an object with neither) is a 400 in OpenAI's error shape; a plain string voice is unchanged. The `weirdnet-agent` requirement is now 0.5.14.
+
+Checks run: fmt, clippy `-D warnings` (all targets, all features), `cargo test --all-features` (unit tests for the parser including every malformed shape; bridge tests for stored voices by id and by name, with and without a model, streamed, and the 400s), `cargo doc -D warnings`, `cargo semver-checks --all-features` (no semver update required; no public API changed).
+
+Not tested: a live node resolving a stored voice (the bridge test backend echoes the reference).
+
+What's left and next: CI, then release 0.2.6 and tell Ymir.
+
 ## 2026-11-27: released 0.2.5 (video parts, speech and transcriptions)
 
 What changed: the work in [`0315ff7`](https://github.com/WeirdBrains/weirdnet-openai/commit/0315ff7fd5948ac9ee54cabc963e2875f4099abb) (entry below), released with `scripts/weirdnet_release.py cut --patch --skip-crates`: release commit [`8843667`](https://github.com/WeirdBrains/weirdnet-openai/commit/88436677a58ef51df66578a51226c796da72f907) (CI green on Linux, macOS and Windows), tag [`v0.2.5`](https://github.com/WeirdBrains/weirdnet-openai/tree/v0.2.5), then `scripts/weirdnet_release.py crates --tag v0.2.5`: on [crates.io](https://crates.io/crates/weirdnet-openai/0.2.5), docs on [docs.rs](https://docs.rs/weirdnet-openai/0.2.5). The site is updated on [net.weirdbrains.com](https://net.weirdbrains.com/crates/openai).
